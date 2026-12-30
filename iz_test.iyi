@@ -1,0 +1,50 @@
+module iz_test
+
+import iz::{Analyzer, Level, parse, parse_level}
+
+test "recognizes Minecraft thread and standard levels" do
+  entry = parse("[12:30:00] [Server thread/INFO]: Server started")
+  raise "level" unless entry.level == Level::Info
+  raise "message" unless entry.message == "Server started"
+  raise "raw" unless entry.raw == "[12:30:00] [Server thread/INFO]: Server started"
+  raise "bracket" unless parse("12:00:00 [WARN] Slow tick").level == Level::Warn
+  raise "timestamp" unless parse("2026-12-30T12:30:00.000Z ERROR Disk full").level == Level::Error
+  raise "alias" unless parse("WARNING: slow").level == Level::Warn
+  raise "critical" unless parse_level("critical") == Level::Fatal
+  raise "notice" unless parse_level("notice") == Level::Info
+end
+
+test "never mistakes a message or stack trace for a log level" do
+  raise "message" unless parse("[INFO] ERROR happened").level == Level::Info
+  raise "substring" unless parse("this is an ERROR message").level == Level::Unknown
+  raise "stack" unless parse("    at java.Exception").level == Level::Unknown
+  raise "blank" unless parse("").level == Level::Unknown
+  raise "unicode" unless parse("[ERROR] bağlantı koptu").message == "bağlantı koptu"
+end
+
+test "counts all levels and groups messages independent of timestamp" do
+  analyzer = Analyzer.new
+  analyzer.add("[12:01:00] [Server/ERROR]: timed out")
+  analyzer.add("[12:01:01] [ERROR] timed out")
+  analyzer.add("FATAL: timed out")
+  analyzer.add("INFO hello")
+  analyzer.add("unspecified")
+  raise "total" unless analyzer.total == 5_i64
+  raise "info" unless analyzer.count(Level::Info) == 1_i64
+  raise "unknown" unless analyzer.count(Level::Unknown) == 1_i64
+  raise "absent" unless analyzer.count(Level::Warn) == 0_i64
+  groups = analyzer.groups
+  raise "group size" unless groups.size == 2
+  raise "repeat" unless groups[0].count == 2_i64 && groups[0].level == Level::Error
+  raise "severity" unless groups[1].count == 1_i64 && groups[1].level == Level::Fatal
+end
+
+test "sorts group ties predictably" do
+  analyzer = Analyzer.new
+  analyzer.add("ERROR z")
+  analyzer.add("ERROR a")
+  analyzer.add("FATAL a")
+  groups = analyzer.groups
+  raise "severity order" unless groups[0].level == Level::Fatal
+  raise "name order" unless groups[1].message == "a" && groups[2].message == "z"
+end

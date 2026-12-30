@@ -1,0 +1,96 @@
+module main
+
+import iz::{Level, Analyzer, parse_level}
+import std/term::{Term}
+
+def fail(message : String) : NoReturn
+  stderr.puts("iz: #{message}")
+  exit(2)
+end
+
+def colorize(level : Level, text : String, color : Bool) : String
+  return text unless color
+  code = case level
+         when Level::Fatal, Level::Error then "31"
+         when Level::Warn then "33"
+         when Level::Info then "32"
+         when Level::Debug, Level::Trace then "36"
+         else "90"
+         end
+  "\u001b[#{code}m#{text}\u001b[0m"
+end
+
+def consume(io : IyiIO, analyzer : Analyzer, stats : Bool, level : Level?, color : Bool) : Nil
+  while line = io.read_line(chomp: true)
+    entry = analyzer.add(line)
+    if !stats && (level.nil? || entry.level == level)
+      puts colorize(entry.level, entry.raw, color)
+    end
+  end
+  fail("input read failed") if io.read_failed?
+end
+
+stats = false
+level = nil.as(Level?)
+path = nil.as(String?)
+color = Term.tty?(stdout)
+args = Program.args
+i = 0
+operands = false
+while i < args.size
+  arg = args[i]
+  if !operands && arg == "--"
+    operands = true
+  elsif !operands && (arg == "--help" || arg == "-h")
+    puts "iz — see what's hiding in your logs"
+    puts "Usage: iz [FILE|-] [--level LEVEL] [--stats] [--color|--no-color]"
+    puts "Levels: trace, debug, info, warn, error, fatal, unknown"
+    puts "Read stdin by default. --stats counts matching levels and groups repeated errors."
+    exit(0)
+  elsif !operands && arg == "--stats"
+    stats = true
+  elsif !operands && arg == "--color"
+    color = true
+  elsif !operands && arg == "--no-color"
+    color = false
+  elsif !operands && arg == "--level"
+    i += 1
+    fail("--level requires a value") if i >= args.size
+    value = args[i]
+    parsed = parse_level(value)
+    fail("invalid level: #{value}") if parsed == Level::Unknown && value.upcase != "UNKNOWN"
+    level = parsed
+  elsif !operands && arg.starts_with?("-") && arg != "-"
+    fail("unknown option: #{arg}")
+  else
+    fail("only one input is supported") if path
+    path = arg
+  end
+  i += 1
+end
+
+analyzer = Analyzer.new
+if path.nil? || path == "-"
+  consume(stdin, analyzer, stats, level, color)
+else
+  fail("file not found: #{path}") unless File.exists?(path)
+  File.open(path, "r") do |io|
+    consume(io, analyzer, stats, level, color)
+  end
+end
+
+if stats
+  puts "iz | #{analyzer.total} lines"
+  puts "------------------------"
+  Level.values.each do |candidate|
+    if level.nil? || candidate == level
+      puts colorize(candidate, "#{candidate.to_s.upcase}: #{analyzer.count(candidate)}", color)
+    end
+  end
+  puts "Repeated errors"
+  analyzer.groups.each do |group|
+    if group.count > 1_i64 && (level.nil? || group.level == level)
+      puts colorize(group.level, "#{group.count}x [#{group.level.to_s.upcase}] #{group.message}", color)
+    end
+  end
+end

@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            binary: iz
+          - os: macos-14
+            binary: iz
+          - os: windows-latest
+            binary: iz.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/setup_iyi.py
+      - run: iyi --version
+      - run: iyi test --json
+      - run: iyi build --release -o ${{ matrix.binary }} main.iyi
+      - run: python tests/cli.py ${{ matrix.binary }}

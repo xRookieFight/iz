@@ -1,0 +1,33 @@
+name: Bug report
+description: Report incorrect parsing, output, or unexpected behavior.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the actual and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Include the command or library call and a minimal synthetic log. Remove credentials and personal data.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: iz version and iyi version
+      placeholder: "v0.1.0 / iyi 0.22.0"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and architecture
+    validations:
+      required: true

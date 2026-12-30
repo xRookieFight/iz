@@ -1,0 +1,9 @@
+/iz
+/.iyi/
+/lib/
+/iyi.sum
+*.iyimod
+/iz.exe
+/dist/
+/__pycache__/
+*.pyc

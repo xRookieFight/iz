@@ -1,0 +1,101 @@
+module iz
+
+import std/regex::{Regex}
+
+pub enum Level : Int32
+  Unknown
+  Trace
+  Debug
+  Info
+  Warn
+  Error
+  Fatal
+end
+
+pub struct Entry
+  getter level : Level
+  getter message : String
+  getter raw : String
+
+  def initialize(@level : Level, @message : String, @raw : String)
+  end
+end
+
+pub struct Group
+  getter level : Level
+  getter message : String
+  getter count : Int64
+
+  def initialize(@level : Level, @message : String, @count : Int64)
+  end
+end
+
+# The prefix is anchored so a level mentioned inside a message is not a level.
+# Minecraft thread/level, bracketed levels, and plain timestamp/level formats.
+PREFIX = Regex.new("(?i)^(?:\\d{4}-\\d{2}-\\d{2}[T ]\\S+\\s+|\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?\\s+|\\[\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?\\]\\s*)?(?:\\[(?:[^\\]\\r\\n]+/)?(TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|SEVERE|CRITICAL|FATAL)\\]\\s*:?\\s*|(TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|SEVERE|CRITICAL|FATAL)(?:\\s+|:\\s*|$))(.*)$")
+
+pub def parse_level(value : String) : Level
+  case value.upcase
+  when "TRACE" then Level::Trace
+  when "DEBUG" then Level::Debug
+  when "INFO", "NOTICE" then Level::Info
+  when "WARN", "WARNING" then Level::Warn
+  when "ERROR", "SEVERE" then Level::Error
+  when "FATAL", "CRITICAL" then Level::Fatal
+  else Level::Unknown
+  end
+end
+
+pub def parse(line : String) : Entry
+  if match = PREFIX.match(line)
+    token = match[1]? || match[2]? || ""
+    Entry.new(parse_level(token), match[3].strip, line)
+  else
+    Entry.new(Level::Unknown, line, line)
+  end
+end
+
+pub class Analyzer
+  getter total : Int64
+  @counts : Hash(Level, Int64)
+  @groups : Hash({Level, String}, Int64)
+
+  def initialize
+    @total = 0_i64
+    @counts = {} of Level => Int64
+    @groups = {} of {Level, String} => Int64
+  end
+
+  # Streaming: each call reads just one line; only distinct errors are retained.
+  def add(line : String) : Entry
+    entry = parse(line)
+    @total += 1_i64
+    @counts[entry.level] = count(entry.level) + 1_i64
+    if entry.level >= Level::Error
+      key = {entry.level, entry.message}
+      @groups[key] = (@groups[key]? || 0_i64) + 1_i64
+    end
+    entry
+  end
+
+  def count(level : Level) : Int64
+    @counts[level]? || 0_i64
+  end
+
+  # Most frequent first; ties sort by severity and then message.
+  def groups : Array(Group)
+    result = [] of Group
+    @groups.each do |key, count|
+      result << Group.new(key[0], key[1], count)
+    end
+    result.sorted do |a, b|
+      if a.count != b.count
+        b.count <=> a.count
+      elsif a.level != b.level
+        b.level.value <=> a.level.value
+      else
+        a.message <=> b.message
+      end
+    end
+  end
+end

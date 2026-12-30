@@ -1,0 +1,9 @@
+[12:01:00] [Server thread/INFO]: Server started
+12:01:01 [WARN] Slow tick
+12:01:02 [ERROR] Connection timed out
+[12:01:03] [Server thread/ERROR]: Connection timed out
+2026-12-30 12:01:04.123 INFO hello [ERROR]
+[12:01:05] [Server thread/INFO]: Message contains ERROR
+    at example.Test
+FATAL: Shutdown
+[12:01:06] [Server thread/FATAL]: Shutdown
